@@ -1,0 +1,1306 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BIDIK SUDUT: Misi Pelacakan Target</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #090d16;
+            color: #e2e8f0;
+            overflow-x: hidden;
+            user-select: none;
+        }
+        .font-mono-tech {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Grid latar belakang taktis */
+        .tactical-grid {
+            background-size: 32px 32px;
+            background-image: 
+                linear-gradient(to right, rgba(14, 165, 233, 0.07) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(14, 165, 233, 0.07) 1px, transparent 1px);
+        }
+        /* Animasi pemindaian laser HUD */
+        @keyframes scanline {
+            0% { transform: translateY(-100%); }
+            100% { transform: translateY(400%); }
+        }
+        .hud-scanline {
+            background: linear-gradient(to bottom, transparent, rgba(56, 189, 248, 0.25), transparent);
+            animation: scanline 4s linear infinite;
+        }
+        /* Animasi denyut target */
+        @keyframes pulseRing {
+            0% { transform: scale(0.85); opacity: 0.9; }
+            50% { transform: scale(1.15); opacity: 0.4; }
+            100% { transform: scale(0.85); opacity: 0.9; }
+        }
+        .target-pulse {
+            animation: pulseRing 2s ease-in-out infinite;
+        }
+        /* Custom Range Slider untuk kalibrasi sudut manual/desktop */
+        input[type=range].tactical-slider {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range].tactical-slider::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 8px;
+            cursor: pointer;
+            background: #1e293b;
+            border-radius: 999px;
+            border: 1px solid #334155;
+        }
+        input[type=range].tactical-slider::-webkit-slider-thumb {
+            height: 22px;
+            width: 22px;
+            border-radius: 50%;
+            background: #38bdf8;
+            border: 2px solid #ffffff;
+            cursor: pointer;
+            -webkit-appearance: none;
+            margin-top: -8px;
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.8);
+        }
+    </style>
+</head>
+<body class="tactical-grid min-h-screen flex flex-col justify-between">
+
+    <!-- HEADER NAVIGASI & STATUS MISI -->
+    <header class="bg-slate-900/90 backdrop-blur-md border-b border-sky-500/20 sticky top-0 z-40 px-4 py-3">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-400/40 flex items-center justify-center text-sky-400 shadow-[0_0_15px_rgba(56,189,248,0.2)]">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="9" stroke-width="1.75"/>
+                        <path stroke-linecap="round" stroke-width="1.75" d="M12 3v4m0 10v4M3 12h4m10 0h4"/>
+                        <circle cx="12" cy="12" r="2" fill="currentColor"/>
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="font-extrabold text-base sm:text-lg tracking-wide text-white">BIDIK SUDUT</h1>
+                        <span class="text-[10px] font-mono-tech uppercase px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30">FASE E • SMA X</span>
+                    </div>
+                    <p class="text-xs text-slate-400 hidden sm:block">Misi Pelacakan Target & Perbandingan Trigonometri</p>
+                </div>
+            </div>
+
+            <!-- Kontrol Level & Skor -->
+            <div class="flex items-center gap-2 sm:gap-4">
+                <div class="flex bg-slate-950 p-1 rounded-xl border border-slate-800" id="level-selector">
+                    <button onclick="selectLevel(1)" id="btn-lvl-1" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-sky-600 text-white shadow">Lvl 1</button>
+                    <button onclick="selectLevel(2)" id="btn-lvl-2" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white">Lvl 2</button>
+                    <button onclick="selectLevel(3)" id="btn-lvl-3" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white">Lvl 3</button>
+                </div>
+
+                <div class="bg-slate-950/90 border border-amber-500/30 px-3 py-1.5 rounded-xl flex items-center gap-2">
+                    <span class="text-xs text-slate-400">SKOR</span>
+                    <span id="score-display" class="font-mono-tech font-bold text-amber-400 text-sm sm:text-base">0</span>
+                </div>
+
+                <button onclick="toggleInfoModal(true)" title="Panduan Kurikulum & Rumus" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-400 border border-slate-700 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- KONTEN UTAMA -->
+    <main class="max-w-7xl w-full mx-auto px-4 py-4 sm:py-6 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5">
+        
+        <!-- KOLOM KIRI: VIEWPORT SENSOR KAMERA & HUD BIDIK (7 Kolom di Desktop) -->
+        <section class="lg:col-span-7 flex flex-col gap-4">
+            <!-- Kartu Misi Aktif -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-lg">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <span id="mission-badge" class="text-xs font-mono-tech font-semibold uppercase tracking-wider text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 rounded-lg">
+                        MISI 01: TIANG BENDERA & POHON
+                    </span>
+                    <span id="mission-ratio-hint" class="text-xs font-mono-tech text-sky-300 bg-sky-950/80 border border-sky-800 px-2.5 py-1 rounded-lg">
+                        Fokus Rasio: tan(θ)
+                    </span>
+                </div>
+                <p id="mission-story" class="text-sm sm:text-base text-slate-200 leading-relaxed">
+                    Arahkan bidikan ke puncak tiang bendera! Diketahui jarak mendatar pengamat ke pangkal tiang adalah <strong class="text-amber-300">12 meter</strong>. Kunci sudut elevasi yang sesuai untuk menghitung tinggi tiang.
+                </p>
+            </div>
+
+            <!-- Viewport Kamera / Simulasi AR -->
+            <div class="relative w-full aspect-[4/3] sm:aspect-[16/10] bg-slate-950 rounded-2xl overflow-hidden border-2 border-slate-800 shadow-2xl group">
+                <!-- Video Feed Kamera Asli -->
+                <video id="camera-feed" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
+                
+                <!-- Canvas Overlay AR & Diagram Segitiga Siku-Siku Real-Time -->
+                <canvas id="hud-canvas" class="absolute inset-0 w-full h-full block"></canvas>
+
+                <!-- Efek Garis Pemindai -->
+                <div class="absolute inset-0 pointer-events-none overflow-hidden">
+                    <div class="w-full h-16 hud-scanline"></div>
+                </div>
+
+                <!-- HUD Pojok Kiri Atas: Telemetri Sensor -->
+                <div class="absolute top-3 left-3 bg-slate-950/80 backdrop-blur-md border border-sky-500/30 rounded-xl p-2.5 text-xs font-mono-tech space-y-1 pointer-events-none">
+                    <div class="flex items-center gap-2">
+                        <span id="cam-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                        <span id="cam-status-text" class="text-slate-300">SIMULASI OPTIK AR</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span id="gyro-status-dot" class="w-2 h-2 rounded-full bg-sky-400"></span>
+                        <span id="gyro-status-text" class="text-slate-300">SENSOR: MANUAL/TILT</span>
+                    </div>
+                    <div class="text-sky-400 font-bold text-sm pt-0.5">
+                        θ = <span id="hud-angle-val">35.0</span>°
+                    </div>
+                </div>
+
+                <!-- HUD Pojok Kanan Atas: Tombol Aktivasi Sensor Perangkat -->
+                <div class="absolute top-3 right-3 flex flex-col sm:flex-row gap-2 z-10">
+                    <button onclick="toggleCamera()" id="btn-camera" class="px-3 py-2 rounded-xl bg-slate-900/85 hover:bg-slate-800 backdrop-blur-md border border-slate-700 text-xs font-semibold text-white flex items-center gap-1.5 shadow-lg transition">
+                        <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+                        </svg>
+                        <span id="btn-camera-label">Aktifkan Kamera</span>
+                    </button>
+                    <button onclick="enableGyroscope()" id="btn-gyro" class="px-3 py-2 rounded-xl bg-slate-900/85 hover:bg-slate-800 backdrop-blur-md border border-slate-700 text-xs font-semibold text-white flex items-center gap-1.5 shadow-lg transition">
+                        <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+                        </svg>
+                        <span id="btn-gyro-label">Sensor Gerak</span>
+                    </button>
+                </div>
+
+                <!-- HUD Bawah: Indikator Penguncian Target -->
+                <div class="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 bg-slate-950/85 backdrop-blur-md border border-slate-800 rounded-xl p-2.5">
+                    <div class="flex items-center gap-2 text-xs">
+                        <span class="text-slate-400">Status Bidikan:</span>
+                        <span id="lock-status-badge" class="font-mono-tech font-bold text-amber-400">ARAHKAN KE TARGET (θ ≈ <span id="target-angle-hint">40</span>°)</span>
+                    </div>
+                    <button onclick="toggleLockTarget()" id="btn-lock-target" class="px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-wider transition-all bg-sky-500 hover:bg-sky-400 text-slate-950 shadow-[0_0_15px_rgba(56,189,248,0.4)]">
+                        Kunci Sudut (θ)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Panel Kalibrasi Sudut & Kontrol Presisi -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+                <div class="flex items-center justify-between">
+                    <label for="angle-slider" class="text-xs sm:text-sm font-semibold text-slate-300 flex items-center gap-2">
+                        <span>Kalibrasi Sudut Elevasi / Kemiringan (θ):</span>
+                    </label>
+                    <div class="flex items-center gap-1.5">
+                        <button onclick="adjustAngle(-1)" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold border border-slate-700">-1°</button>
+                        <span id="slider-angle-readout" class="font-mono-tech font-bold text-sky-400 w-16 text-center text-sm bg-slate-950 py-1 rounded-lg border border-slate-800">35.0°</span>
+                        <button onclick="adjustAngle(1)" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold border border-slate-700">+1°</button>
+                    </div>
+                </div>
+                <input type="range" id="angle-slider" min="5" max="85" step="0.5" value="35" class="tactical-slider w-full" oninput="onSliderAngleChange(this.value)">
+                <div class="flex justify-between text-[11px] font-mono-tech text-slate-500">
+                    <span>5° (Landai)</span>
+                    <span>45° (Diagonal)</span>
+                    <span>85° (Curam)</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- KOLOM KANAN: ALUR PEDAGOGIS PID & KALKULASI TRIGONOMETRI (5 Kolom di Desktop) -->
+        <section class="lg:col-span-5 flex flex-col gap-4">
+            
+            <!-- Progress Stepper 3 Tahap -->
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 grid grid-cols-3 gap-2">
+                <div id="step-pill-1" class="flex flex-col items-center justify-center p-2 rounded-xl bg-sky-500/20 border border-sky-500/50 text-sky-300 text-center">
+                    <span class="text-[10px] font-mono-tech uppercase">Tahap 1</span>
+                    <span class="text-xs font-bold">Bidik Sudut</span>
+                </div>
+                <div id="step-pill-2" class="flex flex-col items-center justify-center p-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-500 text-center">
+                    <span class="text-[10px] font-mono-tech uppercase">Tahap 2</span>
+                    <span class="text-xs font-bold">Identifikasi PID</span>
+                </div>
+                <div id="step-pill-3" class="flex flex-col items-center justify-center p-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-500 text-center">
+                    <span class="text-[10px] font-mono-tech uppercase">Tahap 3</span>
+                    <span class="text-xs font-bold">Hitung Rasio</span>
+                </div>
+            </div>
+
+            <!-- TAHAP 2: PANEL PID (PENENTUAN INFORMASI DASAR) -->
+            <div id="pid-panel" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 transition-all opacity-50 pointer-events-none">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h2 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-lg bg-indigo-500/20 text-indigo-400 border border-indigo-500/40 flex items-center justify-center text-xs font-mono-tech">PID</span>
+                            Penentuan Informasi Dasar
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-0.5">Tetapkan peran setiap sisi segitiga siku-siku terhadap sudut lancip <strong class="text-sky-400">θ</strong>.</p>
+                    </div>
+                </div>
+
+                <!-- Referensi Visual Mini Segitiga Berwarna -->
+                <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 mb-4 flex items-center justify-between gap-3">
+                    <svg viewBox="0 0 180 110" class="w-36 h-24 shrink-0">
+                        <!-- Sisi Samping (Bawah - Hijau) -->
+                        <line x1="25" y1="90" x2="150" y2="90" stroke="#10b981" stroke-width="4" stroke-linecap="round"/>
+                        <!-- Sisi Depan (Kanan - Merah/Rose) -->
+                        <line x1="150" y1="90" x2="150" y2="20" stroke="#f43f5e" stroke-width="4" stroke-linecap="round"/>
+                        <!-- Sisi Miring (Hipotenusa - Amber) -->
+                        <line x1="25" y1="90" x2="150" y2="20" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
+                        <!-- Tanda Siku-siku -->
+                        <polyline points="138,90 138,78 150,78" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
+                        <!-- Busur Sudut Theta -->
+                        <path d="M 52 90 A 27 27 0 0 0 48 77" fill="none" stroke="#38bdf8" stroke-width="2"/>
+                        <text x="58" y="83" fill="#38bdf8" font-size="12" font-family="JetBrains Mono" font-weight="bold">θ</text>
+                        <!-- Label Huruf Sisi -->
+                        <text x="157" y="58" fill="#fb7185" font-size="11" font-family="JetBrains Mono" font-weight="bold">Y</text>
+                        <text x="82" y="105" fill="#34d399" font-size="11" font-family="JetBrains Mono" font-weight="bold">X</text>
+                        <text x="72" y="48" fill="#fbbf24" font-size="11" font-family="JetBrains Mono" font-weight="bold">Z</text>
+                    </svg>
+                    <div class="text-xs space-y-1.5 text-slate-300">
+                        <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> <span>Garis <strong>Y</strong> (Vertikal)</span></div>
+                        <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> <span>Garis <strong>X</strong> (Mendatar)</span></div>
+                        <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> <span>Garis <strong>Z</strong> (Lintasan Miring)</span></div>
+                    </div>
+                </div>
+
+                <!-- Pilihan Dropdown PID -->
+                <div class="space-y-3">
+                    <div>
+                        <label id="pid-label-1" class="block text-xs font-medium text-slate-300 mb-1">1. Garis Vertikal Y (Tinggi Objek) adalah:</label>
+                        <select id="pid-select-y" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:border-sky-500 focus:outline-none">
+                            <option value="">-- Pilih Peran Sisi --</option>
+                            <option value="de">Sisi Depan (de) — tepat di seberang sudut θ</option>
+                            <option value="sa">Sisi Samping (sa) — mengapit sudut θ (bukan miring)</option>
+                            <option value="mi">Sisi Miring (mi) — terpanjang di depan sudut 90°</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label id="pid-label-2" class="block text-xs font-medium text-slate-300 mb-1">2. Garis Mendatar X (Jarak Datar) adalah:</label>
+                        <select id="pid-select-x" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:border-sky-500 focus:outline-none">
+                            <option value="">-- Pilih Peran Sisi --</option>
+                            <option value="de">Sisi Depan (de) — tepat di seberang sudut θ</option>
+                            <option value="sa">Sisi Samping (sa) — mengapit sudut θ (bukan miring)</option>
+                            <option value="mi">Sisi Miring (mi) — terpanjang di depan sudut 90°</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label id="pid-label-3" class="block text-xs font-medium text-slate-300 mb-1">3. Garis Miring Z (Garis Pandang/Lintasan) adalah:</label>
+                        <select id="pid-select-z" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:border-sky-500 focus:outline-none">
+                            <option value="">-- Pilih Peran Sisi --</option>
+                            <option value="de">Sisi Depan (de) — tepat di seberang sudut θ</option>
+                            <option value="sa">Sisi Samping (sa) — mengapit sudut θ (bukan miring)</option>
+                            <option value="mi">Sisi Miring (mi) — terpanjang di depan sudut 90°</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Umpan Balik Diagnostik PID -->
+                <div id="pid-feedback" class="hidden mt-3 p-3 rounded-xl text-xs leading-relaxed"></div>
+
+                <button onclick="validatePID()" id="btn-validate-pid" class="mt-4 w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm transition shadow-lg">
+                    Verifikasi Tahap PID
+                </button>
+            </div>
+
+            <!-- TAHAP 3: PANEL PERHITUNGAN TRIGONOMETRI -->
+            <div id="calc-panel" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 transition-all opacity-50 pointer-events-none">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center text-xs font-mono-tech">∑</span>
+                        Kalkulasi Perbandingan Trigonometri
+                    </h2>
+                </div>
+
+                <!-- Data Diketahui dari Sensor -->
+                <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 mb-4 grid grid-cols-2 gap-2 text-xs font-mono-tech">
+                    <div>
+                        <span class="text-slate-400 block text-[11px]">Sudut Terkunci (θ):</span>
+                        <span id="calc-theta-display" class="text-sky-400 font-bold text-sm">40.0°</span>
+                    </div>
+                    <div>
+                        <span id="calc-known-label" class="text-slate-400 block text-[11px]">Diketahui (sa):</span>
+                        <span id="calc-known-value" class="text-amber-400 font-bold text-sm">12.0 m</span>
+                    </div>
+                    <div class="col-span-2 pt-1.5 border-t border-slate-800/80 flex flex-wrap gap-3 text-[11px] text-slate-300">
+                        <span>sin(θ) = <strong id="trig-sin-val" class="text-sky-300">0.643</strong></span>
+                        <span>cos(θ) = <strong id="trig-cos-val" class="text-emerald-300">0.766</strong></span>
+                        <span>tan(θ) = <strong id="trig-tan-val" class="text-amber-300">0.839</strong></span>
+                    </div>
+                </div>
+
+                <!-- Langkah 1: Pilih Rumus Rasio -->
+                <div class="mb-3">
+                    <label class="block text-xs font-medium text-slate-300 mb-1.5">Pilih Rasio Trigonometri yang Tepat:</label>
+                    <div class="grid grid-cols-3 gap-2" id="ratio-choice-group">
+                        <button type="button" onclick="selectRatioChoice('sin')" id="choice-sin" class="py-2 px-2 rounded-xl bg-slate-950 border border-slate-700 hover:border-sky-500 text-xs font-mono-tech text-slate-200 transition text-center">
+                            sin(θ) = de/mi
+                        </button>
+                        <button type="button" onclick="selectRatioChoice('cos')" id="choice-cos" class="py-2 px-2 rounded-xl bg-slate-950 border border-slate-700 hover:border-sky-500 text-xs font-mono-tech text-slate-200 transition text-center">
+                            cos(θ) = sa/mi
+                        </button>
+                        <button type="button" onclick="selectRatioChoice('tan')" id="choice-tan" class="py-2 px-2 rounded-xl bg-slate-950 border border-slate-700 hover:border-sky-500 text-xs font-mono-tech text-slate-200 transition text-center">
+                            tan(θ) = de/sa
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Langkah 2: Input Nilai Hasil Perhitungan -->
+                <div class="mb-3">
+                    <label for="answer-input" id="question-prompt-label" class="block text-xs font-medium text-slate-300 mb-1.5">
+                        Hitung tinggi tiang bendera (dalam meter, 1 desimal):
+                    </label>
+                    <div class="flex gap-2">
+                        <input type="number" step="0.1" id="answer-input" placeholder="Contoh: 10.1" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-mono-tech text-white focus:border-emerald-500 focus:outline-none">
+                        <span id="answer-unit" class="inline-flex items-center px-3 rounded-xl bg-slate-800 text-xs font-mono-tech text-slate-300 border border-slate-700">meter</span>
+                    </div>
+                </div>
+
+                <!-- Umpan Balik Diagnostik Perhitungan -->
+                <div id="calc-feedback" class="hidden mb-3 p-3 rounded-xl text-xs leading-relaxed"></div>
+
+                <div class="flex gap-2">
+                    <button onclick="fireTargetSolution()" id="btn-submit-calc" class="flex-1 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm uppercase tracking-wider transition shadow-[0_0_20px_rgba(16,185,129,0.35)]">
+                        Tembak & Validasi Target
+                    </button>
+                    <button onclick="nextMissionVariant()" id="btn-next-mission" class="hidden px-4 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs sm:text-sm transition">
+                        Misi Berikutnya →
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL PANDUAN KURIKULUM & RUMUS TRIGONOMETRI -->
+    <div id="info-modal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+                <div>
+                    <h3 class="text-base sm:text-lg font-bold text-white">Panduan Misi & Konsep Trigonometri</h3>
+                    <p class="text-xs text-sky-400">Matematika SMA Kelas X • Fase E</p>
+                </div>
+                <button onclick="toggleInfoModal(false)" class="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="space-y-4 text-xs sm:text-sm text-slate-300">
+                <div class="bg-slate-950/80 p-3.5 rounded-xl border border-slate-800">
+                    <h4 class="font-bold text-white mb-1">Capaian Pembelajaran (Fase E)</h4>
+                    <p class="text-slate-400 leading-relaxed">
+                        Murid mampu mengaplikasikan perbandingan trigonometri (sinus, cosinus, tangen) dari sudut lancip (0° &lt; θ &lt; 90°) pada segitiga siku-siku untuk menyelesaikan masalah kontekstual.
+                    </p>
+                </div>
+
+                <div>
+                    <h4 class="font-bold text-white mb-2">Jembatan Keledai: SIN-DE-MI, COS-SA-MI, TAN-DE-SA</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 font-mono-tech text-xs">
+                        <div class="bg-rose-500/10 border border-rose-500/30 p-3 rounded-xl">
+                            <div class="text-rose-400 font-bold text-sm">sin(θ) = de / mi</div>
+                            <p class="text-slate-400 font-sans mt-1">Sisi Depan dibagi Sisi Miring</p>
+                        </div>
+                        <div class="bg-emerald-500/10 border border-emerald-500/30 p-3 rounded-xl">
+                            <div class="text-emerald-400 font-bold text-sm">cos(θ) = sa / mi</div>
+                            <p class="text-slate-400 font-sans mt-1">Sisi Samping dibagi Sisi Miring</p>
+                        </div>
+                        <div class="bg-amber-500/10 border border-amber-500/30 p-3 rounded-xl">
+                            <div class="text-amber-400 font-bold text-sm">tan(θ) = de / sa</div>
+                            <p class="text-slate-400 font-sans mt-1">Sisi Depan dibagi Sisi Samping</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <h4 class="font-bold text-white mb-1">Alur Kerja Misi:</h4>
+                    <ol class="list-decimal list-inside space-y-1 text-slate-400">
+                        <li><strong class="text-slate-200">Kalibrasi & Bidik:</strong> Gunakan kemiringan perangkat atau slider sudut untuk membidik titik target hingga indikator hijau, lalu tekan <em>Kunci Sudut</em>.</li>
+                        <li><strong class="text-slate-200">Tahap PID:</strong> Identifikasi mana sisi Depan (de), Samping (sa), dan Miring (mi) relatif terhadap sudut θ.</li>
+                        <li><strong class="text-slate-200">Kalkulasi:</strong> Pilih rumus trigonometri yang menghubungkan sisi yang diketahui dan ditanyakan, lalu hitung nilainya.</li>
+                    </ol>
+                </div>
+            </div>
+
+            <button onclick="toggleInfoModal(false)" class="mt-5 w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm transition">
+                Siap Menjalankan Misi
+            </button>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFIKASI RINGKAS -->
+    <div id="toast-box" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div id="toast-content" class="bg-slate-900 border border-sky-500/50 text-white px-4 py-3 rounded-xl shadow-2xl text-xs sm:text-sm font-medium flex items-center gap-2.5">
+            <span id="toast-icon" class="text-sky-400">●</span>
+            <span id="toast-message">Pesan sistem</span>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * KONFIGURASI BANK MISI KONTEKSTUAL (LEVEL 1 - LEVEL 3)
+         * Dirancang sesuai Capaian Pembelajaran Matematika SMA Kelas X (Fase E)
+         */
+        const MISSION_BANK = {
+            1: [
+                {
+                    id: "L1-M1",
+                    badge: "MISI 01: TIANG BENDERA & POHON",
+                    ratioHint: "Fokus Rasio: tan(θ) = de / sa",
+                    story: "Upacara pagi segera dimulai. Kamu berdiri sejauh <strong>12 meter</strong> dari pangkal tiang bendera. Bidik puncak tiang pada sudut elevasi sekitar <strong>40°</strong> untuk mengukur tinggi tiang!",
+                    targetAngle: 40,
+                    tolerance: 3.5,
+                    knownSide: "sa",
+                    knownLabel: "Jarak Datar (sa)",
+                    knownValue: 12,
+                    askSide: "de",
+                    correctRatio: "tan",
+                    questionPrompt: "Hitung tinggi tiang bendera (sisi depan) dalam meter:",
+                    unit: "meter",
+                    sceneType: "flagpole",
+                    labels: {
+                        y: "1. Tinggi Tiang Bendera (Vertikal Y):",
+                        x: "2. Jarak Pengamat ke Tiang (Mendatar X):",
+                        z: "3. Garis Pandang ke Puncak (Miring Z):"
+                    }
+                },
+                {
+                    id: "L1-M2",
+                    badge: "MISI 01B: PEMANTAUAN POHON TINGGI",
+                    ratioHint: "Fokus Rasio: tan(θ) = de / sa",
+                    story: "Tim konservasi perlu mencatat tinggi pohon mahoni. Dari jarak mendatar <strong>15 meter</strong>, bidik pucuk pohon pada sudut elevasi sekitar <strong>35°</strong>.",
+                    targetAngle: 35,
+                    tolerance: 3.5,
+                    knownSide: "sa",
+                    knownLabel: "Jarak Datar (sa)",
+                    knownValue: 15,
+                    askSide: "de",
+                    correctRatio: "tan",
+                    questionPrompt: "Hitung perkiraan tinggi pohon (sisi depan) dalam meter:",
+                    unit: "meter",
+                    sceneType: "tree",
+                    labels: {
+                        y: "1. Tinggi Pohon Mahoni (Vertikal Y):",
+                        x: "2. Jarak Mendatar Pengamat (Mendatar X):",
+                        z: "3. Garis Bidik ke Pucuk Pohon (Miring Z):"
+                    }
+                }
+            ],
+            2: [
+                {
+                    id: "L2-M1",
+                    badge: "MISI 02: JALUR DRONE PEMETAAN",
+                    ratioHint: "Fokus Rasio: sin(θ) = de / mi",
+                    story: "Sebuah drone pemetaan terbang lurus menanjak sejauh <strong>50 meter</strong> (lintasan miring) dengan sudut elevasi sekitar <strong>30°</strong> dari titik kendali. Hitung ketinggian vertikal drone!",
+                    targetAngle: 30,
+                    tolerance: 3.5,
+                    knownSide: "mi",
+                    knownLabel: "Lintasan Drone (mi)",
+                    knownValue: 50,
+                    askSide: "de",
+                    correctRatio: "sin",
+                    questionPrompt: "Hitung ketinggian vertikal drone (sisi depan) dalam meter:",
+                    unit: "meter",
+                    sceneType: "drone",
+                    labels: {
+                        y: "1. Ketinggian Vertikal Drone (Vertikal Y):",
+                        x: "2. Jarak Mendatar di Tanah (Mendatar X):",
+                        z: "3. Panjang Lintasan Terbang Drone (Miring Z):"
+                    }
+                },
+                {
+                    id: "L2-M2",
+                    badge: "MISI 02B: LAMPU SOROT MENARA",
+                    ratioHint: "Fokus Rasio: cos(θ) = sa / mi",
+                    story: "Lampu sorot darurat menyorot kapal pada jarak jangkau berkas cahaya <strong>40 meter</strong> (sisi miring) dengan sudut elevasi <strong>50°</strong> dari permukaan laut. Hitung jarak mendatar kapal!",
+                    targetAngle: 50,
+                    tolerance: 3.5,
+                    knownSide: "mi",
+                    knownLabel: "Berkas Cahaya (mi)",
+                    knownValue: 40,
+                    askSide: "sa",
+                    correctRatio: "cos",
+                    questionPrompt: "Hitung jarak mendatar kapal dari menara (sisi samping):",
+                    unit: "meter",
+                    sceneType: "spotlight",
+                    labels: {
+                        y: "1. Tinggi Posisi Sorotan (Vertikal Y):",
+                        x: "2. Jarak Mendatar Kapal (Mendatar X):",
+                        z: "3. Panjang Berkas Cahaya Sorot (Miring Z):"
+                    }
+                }
+            ],
+            3: [
+                {
+                    id: "L3-M1",
+                    badge: "MISI 03: TANGGA EVAKUASI GEDUNG",
+                    ratioHint: "Kombinasi: sin(θ) / cos(θ) / tan(θ)",
+                    story: "Tangga darurat disandarkan pada dinding setinggi <strong>8 meter</strong> (sisi depan) dengan sudut kemiringan tangga terhadap tanah sebesar <strong>55°</strong>. Berapa panjang tangga minimal yang dibutuhkan?",
+                    targetAngle: 55,
+                    tolerance: 3.5,
+                    knownSide: "de",
+                    knownLabel: "Tinggi Dinding (de)",
+                    knownValue: 8,
+                    askSide: "mi",
+                    correctRatio: "sin",
+                    questionPrompt: "Hitung panjang tangga miring (sisi miring) dalam meter:",
+                    unit: "meter",
+                    sceneType: "ladder",
+                    labels: {
+                        y: "1. Tinggi Dinding Tersandar (Vertikal Y):",
+                        x: "2. Jarak Kaki Tangga ke Dinding (Mendatar X):",
+                        z: "3. Panjang Tangga Evakuasi (Miring Z):"
+                    }
+                },
+                {
+                    id: "L3-M2",
+                    badge: "MISI 03B: KEMIRINGAN LANDASAN RAM",
+                    ratioHint: "Kombinasi: cos(θ) = sa / mi",
+                    story: "Sebuah landasan aksesibilitas (ram) memiliki bentang alas mendatar <strong>9 meter</strong> dengan sudut kemiringan sekitar <strong>25°</strong>. Hitung panjang lintasan papan miring ram tersebut!",
+                    targetAngle: 25,
+                    tolerance: 3.5,
+                    knownSide: "sa",
+                    knownLabel: "Bentang Alas (sa)",
+                    knownValue: 9,
+                    askSide: "mi",
+                    correctRatio: "cos",
+                    questionPrompt: "Hitung panjang lintasan miring ram (sisi miring) dalam meter:",
+                    unit: "meter",
+                    sceneType: "ramp",
+                    labels: {
+                        y: "1. Ketinggian Ujung Ram (Vertikal Y):",
+                        x: "2. Bentang Alas Mendatar (Mendatar X):",
+                        z: "3. Panjang Lintasan Miring Ram (Miring Z):"
+                    }
+                }
+            ]
+        };
+
+        /**
+         * STATE APLIKASI GLOBAL
+         */
+        const state = {
+            level: 1,
+            missionIndex: 0,
+            score: 0,
+            currentAngle: 35.0,
+            isAngleLocked: false,
+            isPidVerified: false,
+            selectedRatio: null,
+            cameraActive: false,
+            gyroActive: false,
+            videoStream: null,
+            animFrameId: null
+        };
+
+        // Referensi Elemen DOM
+        const canvas = document.getElementById('hud-canvas');
+        const ctx = canvas.getContext('2d');
+        const videoEl = document.getElementById('camera-feed');
+
+        /**
+         * INISIALISASI APLIKASI SAAT HALAMAN DIMUAT
+         */
+        window.addEventListener('DOMContentLoaded', () => {
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            loadMission(1, 0);
+            startRenderLoop();
+        });
+
+        function resizeCanvas() {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            canvas.width = rect.width * window.devicePixelRatio;
+            canvas.height = rect.height * window.devicePixelRatio;
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        }
+
+        function getCurrentMission() {
+            const list = MISSION_BANK[state.level];
+            return list[state.missionIndex % list.length];
+        }
+
+        /**
+         * PEMUATAN MISI & RESET TAHAPAN PEDAGOGIS
+         */
+        function selectLevel(lvl) {
+            state.level = lvl;
+            state.missionIndex = 0;
+
+            // Perbarui tampilan tombol level
+            [1, 2, 3].forEach(i => {
+                const btn = document.getElementById(`btn-lvl-${i}`);
+                if (i === lvl) {
+                    btn.className = "px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-sky-600 text-white shadow";
+                } else {
+                    btn.className = "px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white";
+                }
+            });
+
+            loadMission(lvl, 0);
+        }
+
+        function nextMissionVariant() {
+            state.missionIndex += 1;
+            loadMission(state.level, state.missionIndex);
+        }
+
+        function loadMission(lvl, idx) {
+            state.isAngleLocked = false;
+            state.isPidVerified = false;
+            state.selectedRatio = null;
+
+            const mission = getCurrentMission();
+
+            // Set teks misi
+            document.getElementById('mission-badge').textContent = mission.badge;
+            document.getElementById('mission-ratio-hint').textContent = mission.ratioHint;
+            document.getElementById('mission-story').innerHTML = mission.story;
+            document.getElementById('target-angle-hint').textContent = mission.targetAngle;
+
+            // Set label PID spesifik konteks
+            document.getElementById('pid-label-1').textContent = mission.labels.y;
+            document.getElementById('pid-label-2').textContent = mission.labels.x;
+            document.getElementById('pid-label-3').textContent = mission.labels.z;
+
+            // Reset dropdown PID
+            document.getElementById('pid-select-y').value = "";
+            document.getElementById('pid-select-x').value = "";
+            document.getElementById('pid-select-z').value = "";
+            document.getElementById('pid-feedback').classList.add('hidden');
+
+            // Reset Kalkulasi
+            document.getElementById('calc-known-label').textContent = `Diketahui (${mission.knownSide}):`;
+            document.getElementById('calc-known-value').textContent = `${mission.knownValue} m`;
+            document.getElementById('question-prompt-label').textContent = mission.questionPrompt;
+            document.getElementById('answer-unit').textContent = mission.unit;
+            document.getElementById('answer-input').value = "";
+            document.getElementById('calc-feedback').classList.add('hidden');
+            document.getElementById('btn-next-mission').classList.add('hidden');
+            document.getElementById('btn-submit-calc').classList.remove('hidden');
+
+            ['sin', 'cos', 'tan'].forEach(r => {
+                document.getElementById(`choice-${r}`).className = "py-2 px-2 rounded-xl bg-slate-950 border border-slate-700 hover:border-sky-500 text-xs font-mono-tech text-slate-200 transition text-center";
+            });
+
+            // Reset tombol kunci sudut & panel tahapan
+            const lockBtn = document.getElementById('btn-lock-target');
+            lockBtn.textContent = "Kunci Sudut (θ)";
+            lockBtn.className = "px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-wider transition-all bg-sky-500 hover:bg-sky-400 text-slate-950 shadow-[0_0_15px_rgba(56,189,248,0.4)]";
+
+            document.getElementById('angle-slider').disabled = false;
+            updateStepperUI(1);
+            updateAngleTelemetry(state.currentAngle);
+        }
+
+        function updateStepperUI(activeStep) {
+            const p1 = document.getElementById('step-pill-1');
+            const p2 = document.getElementById('step-pill-2');
+            const p3 = document.getElementById('step-pill-3');
+            const pidPanel = document.getElementById('pid-panel');
+            const calcPanel = document.getElementById('calc-panel');
+
+            const activeCls = "flex flex-col items-center justify-center p-2 rounded-xl bg-sky-500/20 border border-sky-500/50 text-sky-300 text-center";
+            const doneCls = "flex flex-col items-center justify-center p-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-center";
+            const idleCls = "flex flex-col items-center justify-center p-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-500 text-center";
+
+            if (activeStep === 1) {
+                p1.className = activeCls;
+                p2.className = idleCls;
+                p3.className = idleCls;
+                pidPanel.classList.add('opacity-50', 'pointer-events-none');
+                calcPanel.classList.add('opacity-50', 'pointer-events-none');
+            } else if (activeStep === 2) {
+                p1.className = doneCls;
+                p2.className = activeCls;
+                p3.className = idleCls;
+                pidPanel.classList.remove('opacity-50', 'pointer-events-none');
+                calcPanel.classList.add('opacity-50', 'pointer-events-none');
+            } else if (activeStep === 3) {
+                p1.className = doneCls;
+                p2.className = doneCls;
+                p3.className = activeCls;
+                pidPanel.classList.remove('opacity-50', 'pointer-events-none');
+                calcPanel.classList.remove('opacity-50', 'pointer-events-none');
+            }
+        }
+
+        /**
+         * KONTROL SENSOR GERAK (DEVICE ORIENTATION) & KALIBRASI SUDUT
+         */
+        function onSliderAngleChange(val) {
+            if (state.isAngleLocked) return;
+            updateAngleTelemetry(parseFloat(val));
+        }
+
+        function adjustAngle(delta) {
+            if (state.isAngleLocked) {
+                showToast("Buka kunci sudut terlebih dahulu untuk mengubah bidikan.", "amber");
+                return;
+            }
+            const next = Math.min(85, Math.max(5, state.currentAngle + delta));
+            document.getElementById('angle-slider').value = next;
+            updateAngleTelemetry(next);
+        }
+
+        function updateAngleTelemetry(deg) {
+            state.currentAngle = Number(deg.toFixed(1));
+            document.getElementById('hud-angle-val').textContent = state.currentAngle.toFixed(1);
+            document.getElementById('slider-angle-readout').textContent = `${state.currentAngle.toFixed(1)}°`;
+            document.getElementById('angle-slider').value = state.currentAngle;
+
+            const mission = getCurrentMission();
+            const diff = Math.abs(state.currentAngle - mission.targetAngle);
+            const lockBadge = document.getElementById('lock-status-badge');
+
+            if (state.isAngleLocked) {
+                lockBadge.innerHTML = `SUDUT TERKUNCI PADA <span class="text-emerald-400">${state.currentAngle.toFixed(1)}°</span>`;
+                lockBadge.className = "font-mono-tech font-bold text-emerald-400";
+            } else if (diff <= mission.tolerance) {
+                lockBadge.innerHTML = `TARGET TERDETEKSI! SIAP DIKUNCI (θ ≈ ${mission.targetAngle}°)`;
+                lockBadge.className = "font-mono-tech font-bold text-emerald-400 animate-pulse";
+            } else {
+                lockBadge.innerHTML = `ARAHKAN KE TARGET (θ ≈ <span id="target-angle-hint">${mission.targetAngle}</span>°)`;
+                lockBadge.className = "font-mono-tech font-bold text-amber-400";
+            }
+        }
+
+        async function enableGyroscope() {
+            if (state.gyroActive) {
+                state.gyroActive = false;
+                window.removeEventListener('deviceorientation', handleDeviceOrientation);
+                document.getElementById('btn-gyro-label').textContent = "Sensor Gerak";
+                document.getElementById('gyro-status-text').textContent = "SENSOR: MANUAL/TILT";
+                document.getElementById('gyro-status-dot').className = "w-2 h-2 rounded-full bg-sky-400";
+                showToast("Sensor gerak dinonaktifkan, beralih ke mode manual.", "sky");
+                return;
+            }
+
+            try {
+                if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                    const permission = await DeviceOrientationEvent.requestPermission();
+                    if (permission !== 'granted') {
+                        showToast("Izin sensor gerak ditolak perangkat.", "amber");
+                        return;
+                    }
+                }
+                window.addEventListener('deviceorientation', handleDeviceOrientation);
+                state.gyroActive = true;
+                document.getElementById('btn-gyro-label').textContent = "Gyro Aktif";
+                document.getElementById('gyro-status-text').textContent = "SENSOR: GIROSKOP AKTIF";
+                document.getElementById('gyro-status-dot').className = "w-2 h-2 rounded-full bg-emerald-400 animate-ping";
+                showToast("Miringkan ponsel ke atas (5°–85°) untuk membidik target!", "emerald");
+            } catch (err) {
+                showToast("Perangkat tidak mendukung giroskop, gunakan slider kalibrasi.", "amber");
+            }
+        }
+
+        function handleDeviceOrientation(event) {
+            if (state.isAngleLocked || !state.gyroActive) return;
+            // Beta adalah kemiringan depan-belakang perangkat (-180 s/d 180)
+            // Saat ponsel dipegang tegak menghadap target: beta ~ 90 deg. Kemiringan ke atas mengurangi atau menambah beta tergantung orientasi.
+            if (event.beta !== null) {
+                // Konversi kemiringan ponsel menjadi sudut elevasi lancip 5° - 85°
+                let tiltAngle = Math.abs(event.beta - 45);
+                tiltAngle = Math.max(5, Math.min(85, tiltAngle));
+                updateAngleTelemetry(tiltAngle);
+            }
+        }
+
+        /**
+         * KONTROL SENSOR KAMERA (WEBRTC) DENGAN FALLBACK SIMULASI AR
+         */
+        async function toggleCamera() {
+            if (state.cameraActive) {
+                if (state.videoStream) {
+                    state.videoStream.getTracks().forEach(track => track.stop());
+                }
+                videoEl.classList.add('hidden');
+                state.cameraActive = false;
+                document.getElementById('btn-camera-label').textContent = "Aktifkan Kamera";
+                document.getElementById('cam-status-text').textContent = "SIMULASI OPTIK AR";
+                document.getElementById('cam-status-dot').className = "w-2 h-2 rounded-full bg-amber-400 animate-pulse";
+                return;
+            }
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: "environment" },
+                    audio: false
+                });
+                state.videoStream = stream;
+                videoEl.srcObject = stream;
+                videoEl.classList.remove('hidden');
+                state.cameraActive = true;
+                document.getElementById('btn-camera-label').textContent = "Matikan Kamera";
+                document.getElementById('cam-status-text').textContent = "KAMERA OPTIK LIVE";
+                document.getElementById('cam-status-dot').className = "w-2 h-2 rounded-full bg-emerald-400";
+                showToast("Kamera aktif! Arahkan garis bidik ke objek target.", "emerald");
+            } catch (err) {
+                showToast("Kamera tidak tersedia/diizinkan. Menggunakan mode simulasi AR.", "amber");
+            }
+        }
+
+        /**
+         * TAHAP 1 -> TAHAP 2: MENGUNCI SUDUT ELEVASI TARGET
+         */
+        function toggleLockTarget() {
+            const mission = getCurrentMission();
+
+            if (!state.isAngleLocked) {
+                const diff = Math.abs(state.currentAngle - mission.targetAngle);
+                if (diff > mission.tolerance) {
+                    showToast(`Sudut belum tepat pada target! Sesuaikan mendekati ${mission.targetAngle}° (±${mission.tolerance}°).`, "amber");
+                    return;
+                }
+
+                state.isAngleLocked = true;
+                document.getElementById('angle-slider').disabled = true;
+
+                const lockBtn = document.getElementById('btn-lock-target');
+                lockBtn.textContent = "Buka Kunci";
+                lockBtn.className = "px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-wider transition-all bg-slate-700 hover:bg-slate-600 text-white";
+
+                updateAngleTelemetry(state.currentAngle);
+                updateStepperUI(2);
+                showToast(`Sudut θ = ${state.currentAngle.toFixed(1)}° terkunci! Lanjutkan ke Tahap PID.`, "emerald");
+            } else {
+                // Buka kunci untuk bidik ulang
+                state.isAngleLocked = false;
+                state.isPidVerified = false;
+                document.getElementById('angle-slider').disabled = false;
+
+                const lockBtn = document.getElementById('btn-lock-target');
+                lockBtn.textContent = "Kunci Sudut (θ)";
+                lockBtn.className = "px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-wider transition-all bg-sky-500 hover:bg-sky-400 text-slate-950 shadow-[0_0_15px_rgba(56,189,248,0.4)]";
+
+                updateAngleTelemetry(state.currentAngle);
+                updateStepperUI(1);
+            }
+        }
+
+        /**
+         * TAHAP 2 -> TAHAP 3: VALIDASI PID (PENENTUAN INFORMASI DASAR)
+         */
+        function validatePID() {
+            const valY = document.getElementById('pid-select-y').value;
+            const valX = document.getElementById('pid-select-x').value;
+            const valZ = document.getElementById('pid-select-z').value;
+            const feedbackEl = document.getElementById('pid-feedback');
+
+            if (!valY || !valX || !valZ) {
+                feedbackEl.className = "mt-3 p-3 rounded-xl text-xs leading-relaxed bg-amber-500/15 border border-amber-500/40 text-amber-200";
+                feedbackEl.innerHTML = "<strong>Perhatian:</strong> Lengkapi ketiga pilihan peran sisi (Depan, Samping, dan Miring) terlebih dahulu.";
+                feedbackEl.classList.remove('hidden');
+                return;
+            }
+
+            // Dalam segitiga siku-siku standar dengan sudut elevasi theta di dasar kiri:
+            // Y (Vertikal) = de (Sisi Depan)
+            // X (Mendatar) = sa (Sisi Samping)
+            // Z (Lintasan Miring) = mi (Sisi Miring)
+            let hints = [];
+            if (valY !== 'de') {
+                hints.push("• <strong>Garis Vertikal (Y)</strong> berada tepat di seberang sudut pandang θ, sehingga berperan sebagai <strong>Sisi Depan (de)</strong>.");
+            }
+            if (valX !== 'sa') {
+                hints.push("• <strong>Garis Mendatar (X)</strong> terletak di samping sudut θ dan membentuk sudut siku-siku (90°), sehingga disebut <strong>Sisi Samping (sa)</strong>.");
+            }
+            if (valZ !== 'mi') {
+                hints.push("• <strong>Garis Miring (Z)</strong> adalah sisi terpanjang yang menghadap sudut siku-siku 90°, sehingga disebut <strong>Sisi Miring (mi)</strong>.");
+            }
+
+            if (hints.length > 0) {
+                feedbackEl.className = "mt-3 p-3 rounded-xl text-xs leading-relaxed bg-rose-500/15 border border-rose-500/40 text-rose-200 space-y-1";
+                feedbackEl.innerHTML = `<div class="font-bold text-rose-300">Petunjuk Diagnostik PID:</div>` + hints.join("<br>");
+                feedbackEl.classList.remove('hidden');
+                return;
+            }
+
+            // Jika benar semua
+            state.isPidVerified = true;
+            feedbackEl.className = "mt-3 p-3 rounded-xl text-xs leading-relaxed bg-emerald-500/15 border border-emerald-500/40 text-emerald-200";
+            feedbackEl.innerHTML = "<strong>Tepat Sekali!</strong> Kamu telah memetakan sisi <strong>Depan (de)</strong>, <strong>Samping (sa)</strong>, dan <strong>Miring (mi)</strong> dengan benar. Lanjutkan ke kalkulasi trigonometri.";
+            feedbackEl.classList.remove('hidden');
+
+            // Siapkan panel kalkulasi dengan nilai trigonometri sudut terkunci
+            const rad = (state.currentAngle * Math.PI) / 180;
+            document.getElementById('calc-theta-display').textContent = `${state.currentAngle.toFixed(1)}°`;
+            document.getElementById('trig-sin-val').textContent = Math.sin(rad).toFixed(3);
+            document.getElementById('trig-cos-val').textContent = Math.cos(rad).toFixed(3);
+            document.getElementById('trig-tan-val').textContent = Math.tan(rad).toFixed(3);
+
+            updateStepperUI(3);
+            showToast("Tahap PID berhasil diverifikasi!", "emerald");
+        }
+
+        /**
+         * TAHAP 3: PEMILIHAN RASIO & VALIDASI TEMBAKAN TARGET
+         */
+        function selectRatioChoice(ratio) {
+            state.selectedRatio = ratio;
+            ['sin', 'cos', 'tan'].forEach(r => {
+                const btn = document.getElementById(`choice-${r}`);
+                if (r === ratio) {
+                    btn.className = "py-2 px-2 rounded-xl bg-sky-500/25 border-2 border-sky-400 text-xs font-mono-tech font-bold text-white transition text-center shadow-[0_0_12px_rgba(56,189,248,0.3)]";
+                } else {
+                    btn.className = "py-2 px-2 rounded-xl bg-slate-950 border border-slate-700 hover:border-sky-500 text-xs font-mono-tech text-slate-400 transition text-center";
+                }
+            });
+        }
+
+        function fireTargetSolution() {
+            if (!state.isAngleLocked || !state.isPidVerified) {
+                showToast("Selesaikan penguncian sudut dan tahap PID terlebih dahulu.", "amber");
+                return;
+            }
+
+            const mission = getCurrentMission();
+            const feedbackEl = document.getElementById('calc-feedback');
+            const userVal = parseFloat(document.getElementById('answer-input').value);
+
+            // 1. Cek apakah rasio yang dipilih sesuai dengan sisi diketahui & ditanyakan
+            if (!state.selectedRatio) {
+                feedbackEl.className = "mb-3 p-3 rounded-xl text-xs leading-relaxed bg-amber-500/15 border border-amber-500/40 text-amber-200";
+                feedbackEl.innerHTML = "Pilih salah satu rasio trigonometri (<strong>sin</strong>, <strong>cos</strong>, atau <strong>tan</strong>) terlebih dahulu.";
+                feedbackEl.classList.remove('hidden');
+                return;
+            }
+
+            if (state.selectedRatio !== mission.correctRatio) {
+                const sideNames = { de: "Sisi Depan (de)", sa: "Sisi Samping (sa)", mi: "Sisi Miring (mi)" };
+                feedbackEl.className = "mb-3 p-3 rounded-xl text-xs leading-relaxed bg-rose-500/15 border border-rose-500/40 text-rose-200";
+                feedbackEl.innerHTML = `<strong>Rasio Kurang Tepat:</strong> Pada misi ini diketahui <strong>${sideNames[mission.knownSide]}</strong> dan ditanyakan <strong>${sideNames[mission.askSide]}</strong>. Pilih rasio yang menghubungkan kedua sisi tersebut!`;
+                feedbackEl.classList.remove('hidden');
+                return;
+            }
+
+            // 2. Hitung jawaban eksak berdasarkan sudut yang dikunci murid
+            const rad = (state.currentAngle * Math.PI) / 180;
+            let expectedValue = 0;
+            let formulaExplanation = "";
+
+            if (mission.knownSide === "sa" && mission.askSide === "de") {
+                expectedValue = mission.knownValue * Math.tan(rad);
+                formulaExplanation = `de = sa × tan(${state.currentAngle.toFixed(1)}°) = ${mission.knownValue} × ${Math.tan(rad).toFixed(3)} = <strong>${expectedValue.toFixed(1)} ${mission.unit}</strong>`;
+            } else if (mission.knownSide === "mi" && mission.askSide === "de") {
+                expectedValue = mission.knownValue * Math.sin(rad);
+                formulaExplanation = `de = mi × sin(${state.currentAngle.toFixed(1)}°) = ${mission.knownValue} × ${Math.sin(rad).toFixed(3)} = <strong>${expectedValue.toFixed(1)} ${mission.unit}</strong>`;
+            } else if (mission.knownSide === "mi" && mission.askSide === "sa") {
+                expectedValue = mission.knownValue * Math.cos(rad);
+                formulaExplanation = `sa = mi × cos(${state.currentAngle.toFixed(1)}°) = ${mission.knownValue} × ${Math.cos(rad).toFixed(3)} = <strong>${expectedValue.toFixed(1)} ${mission.unit}</strong>`;
+            } else if (mission.knownSide === "de" && mission.askSide === "mi") {
+                expectedValue = mission.knownValue / Math.sin(rad);
+                formulaExplanation = `mi = de / sin(${state.currentAngle.toFixed(1)}°) = ${mission.knownValue} / ${Math.sin(rad).toFixed(3)} = <strong>${expectedValue.toFixed(1)} ${mission.unit}</strong>`;
+            } else if (mission.knownSide === "sa" && mission.askSide === "mi") {
+                expectedValue = mission.knownValue / Math.cos(rad);
+                formulaExplanation = `mi = sa / cos(${state.currentAngle.toFixed(1)}°) = ${mission.knownValue} / ${Math.cos(rad).toFixed(3)} = <strong>${expectedValue.toFixed(1)} ${mission.unit}</strong>`;
+            }
+
+            if (isNaN(userVal)) {
+                feedbackEl.className = "mb-3 p-3 rounded-xl text-xs leading-relaxed bg-amber-500/15 border border-amber-500/40 text-amber-200";
+                feedbackEl.innerHTML = "Masukkan angka hasil perhitunganmu pada kolom jawaban.";
+                feedbackEl.classList.remove('hidden');
+                return;
+            }
+
+            // Toleransi ketepatan 5% atau ±0.4 satuan
+            const toleranceMargin = Math.max(0.4, expectedValue * 0.05);
+            if (Math.abs(userVal - expectedValue) <= toleranceMargin) {
+                // Berhasil mengunci & menembak target!
+                const pointsEarned = state.level * 100;
+                state.score += pointsEarned;
+                document.getElementById('score-display').textContent = state.score;
+
+                feedbackEl.className = "mb-3 p-3 rounded-xl text-xs leading-relaxed bg-emerald-500/20 border border-emerald-500/50 text-emerald-100";
+                feedbackEl.innerHTML = `
+                    <div class="font-bold text-emerald-300 text-sm mb-1">🎯 TARGET TERKUNCI & TERVALIDASI! (+${pointsEarned} Poin)</div>
+                    <div>Perhitungan: ${formulaExplanation}</div>
+                `;
+                feedbackEl.classList.remove('hidden');
+
+                document.getElementById('btn-submit-calc').classList.add('hidden');
+                document.getElementById('btn-next-mission').classList.remove('hidden');
+                showToast(`Misi Berhasil! +${pointsEarned} Poin ditambahkan.`, "emerald");
+            } else {
+                feedbackEl.className = "mb-3 p-3 rounded-xl text-xs leading-relaxed bg-rose-500/15 border border-rose-500/40 text-rose-200";
+                feedbackEl.innerHTML = `
+                    <div class="font-bold text-rose-300">Tembakan Meleset! Periksa Kembali Perhitunganmu:</div>
+                    <div>Gunakan nilai <strong>${mission.correctRatio}(${state.currentAngle.toFixed(1)}°)</strong> yang tertera di kotak atas, lalu pastikan apakah harus dikali atau dibagi dengan <strong>${mission.knownValue} ${mission.unit}</strong>.</div>
+                `;
+                feedbackEl.classList.remove('hidden');
+            }
+        }
+
+        /**
+         * RENDER VISUAL HUD & SEGITIGA SIKU-SIKU REAL-TIME DI CANVAS
+         */
+        function startRenderLoop() {
+            function render() {
+                drawHudScene();
+                state.animFrameId = requestAnimationFrame(render);
+            }
+            render();
+        }
+
+        function drawHudScene() {
+            const w = canvas.clientWidth;
+            const h = canvas.clientHeight;
+            ctx.clearRect(0, 0, w, h);
+
+            // Jika kamera tidak aktif, gambar latar belakang lingkungan simulasi taktis
+            if (!state.cameraActive) {
+                const grad = ctx.createLinearGradient(0, 0, 0, h);
+                grad.addColorStop(0, '#071120');
+                grad.addColorStop(0.75, '#0f223d');
+                grad.addColorStop(1, '#091526');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, w, h);
+
+                // Garis horizon tanah
+                const groundY = h * 0.78;
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(0, groundY);
+                ctx.lineTo(w, groundY);
+                ctx.stroke();
+
+                // Grid perspektif tanah
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+                for (let x = 0; x <= w; x += 40) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, groundY);
+                    ctx.lineTo(w / 2 + (x - w / 2) * 1.8, h);
+                    ctx.stroke();
+                }
+            }
+
+            const mission = getCurrentMission();
+            const originX = w * 0.22;
+            const originY = h * 0.76;
+            const baseLength = Math.min(w * 0.52, 340);
+            const targetX = originX + baseLength;
+
+            // Hitung posisi Y puncak objek target (sudut target misi)
+            const targetRad = (mission.targetAngle * Math.PI) / 180;
+            const maxH = h * 0.54;
+            const targetObjHeight = Math.min(maxH, baseLength * Math.tan(targetRad));
+            const targetTopY = originY - targetObjHeight;
+
+            // Gambar ilustrasi kontekstual target (Tiang, Pohon, Drone, Tangga, Ram)
+            drawContextualObject(mission.sceneType, originX, originY, targetX, targetTopY);
+
+            // Hitung garis bidik real-time berdasarkan sudut sensor (state.currentAngle)
+            const currentRad = (state.currentAngle * Math.PI) / 180;
+            const currentBeamHeight = Math.min(h * 0.65, baseLength * Math.tan(currentRad));
+            const currentAimY = originY - currentBeamHeight;
+
+            // --- GAMBAR SEGITIGA SIKU-SIKU INTERAKTIF ---
+            // 1. Sisi Samping (Mendatar X - Hijau)
+            ctx.strokeStyle = '#10b981';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(originX, originY);
+            ctx.lineTo(targetX, originY);
+            ctx.stroke();
+
+            // 2. Sisi Depan (Vertikal Y - Merah Muda)
+            ctx.strokeStyle = '#f43f5e';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([6, 4]);
+            ctx.beginPath();
+            ctx.moveTo(targetX, originY);
+            ctx.lineTo(targetX, currentAimY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // 3. Sisi Miring (Garis Bidik Z - Amber/Cyan)
+            const isAligned = Math.abs(state.currentAngle - mission.targetAngle) <= mission.tolerance;
+            ctx.strokeStyle = state.isAngleLocked ? '#34d399' : (isAligned ? '#38bdf8' : '#f59e0b');
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.moveTo(originX, originY);
+            ctx.lineTo(targetX, currentAimY);
+            ctx.stroke();
+
+            // Simbol Siku-Siku 90 derajat di pojok kanan bawah segitiga
+            const sq = 14;
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(targetX - sq, originY - sq, sq, sq);
+
+            // Busur Sudut Lancip Theta di titik pengamat (originX, originY)
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(originX, originY, 36, -currentRad, 0);
+            ctx.stroke();
+
+            // Label Sudut Theta
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = 'bold 13px "JetBrains Mono", monospace';
+            ctx.fillText(`θ=${state.currentAngle.toFixed(1)}°`, originX + 42, originY - 10);
+
+            // Label Sisi Segitiga (Setelah tahap PID terverifikasi, tampilkan de/sa/mi secara jelas)
+            ctx.font = 'bold 12px "JetBrains Mono", monospace';
+            if (state.isPidVerified) {
+                ctx.fillStyle = '#34d399';
+                ctx.fillText('Samping (sa)', (originX + targetX) / 2 - 38, originY + 18);
+
+                ctx.fillStyle = '#fb7185';
+                ctx.fillText('Depan (de)', targetX + 10, (originY + currentAimY) / 2);
+
+                ctx.fillStyle = '#fbbf24';
+                ctx.fillText('Miring (mi)', (originX + targetX) / 2 - 55, (originY + currentAimY) / 2 - 12);
+            } else {
+                ctx.fillStyle = '#94a3b8';
+                ctx.fillText('Sisi X', (originX + targetX) / 2 - 20, originY + 18);
+                ctx.fillText('Sisi Y', targetX + 10, (originY + currentAimY) / 2);
+                ctx.fillText('Sisi Z', (originX + targetX) / 2 - 35, (originY + currentAimY) / 2 - 10);
+            }
+
+            // Reticle / Crosshair pada titik bidik saat ini
+            drawReticle(targetX, currentAimY, isAligned || state.isAngleLocked);
+
+            // Marker Target Utama (Puncak Objek yang harus dibidik)
+            drawTargetMarker(targetX, targetTopY, isAligned);
+        }
+
+        function drawContextualObject(type, ox, oy, tx, ty) {
+            ctx.save();
+            if (type === 'flagpole') {
+                // Tiang bendera
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.moveTo(tx, oy);
+                ctx.lineTo(tx, ty);
+                ctx.stroke();
+                // Bendera Merah Putih berkibar
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(tx, ty, 36, 12);
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(tx, ty + 12, 36, 12);
+            } else if (type === 'tree') {
+                // Batang & Tajuk Pohon
+                ctx.strokeStyle = '#92400e';
+                ctx.lineWidth = 8;
+                ctx.beginPath();
+                ctx.moveTo(tx, oy);
+                ctx.lineTo(tx, ty + 25);
+                ctx.stroke();
+
+                ctx.fillStyle = 'rgba(16, 185, 129, 0.35)';
+                ctx.strokeStyle = '#10b981';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(tx, ty + 20, 26, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            } else if (type === 'drone' || type === 'spotlight') {
+                // Ikon Wahana Drone / Titik Sorot
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.roundRect(tx - 18, ty - 8, 36, 16, 6);
+                ctx.fill();
+                ctx.stroke();
+            } else if (type === 'ladder' || type === 'ramp') {
+                // Dinding Gedung / Blok Landasan
+                ctx.fillStyle = 'rgba(148, 163, 184, 0.15)';
+                ctx.strokeStyle = '#64748b';
+                ctx.lineWidth = 2;
+                ctx.fillRect(tx, ty, 24, oy - ty);
+                ctx.strokeRect(tx, ty, 24, oy - ty);
+            }
+            ctx.restore();
+        }
+
+        function drawTargetMarker(x, y, isAligned) {
+            ctx.save();
+            ctx.strokeStyle = isAligned ? '#10b981' : '#f43f5e';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(x, y, 12, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = isAligned ? '#10b981' : '#f43f5e';
+            ctx.beginPath();
+            ctx.arc(x, y, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawReticle(x, y, locked) {
+            ctx.save();
+            const color = locked ? '#34d399' : '#38bdf8';
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2;
+
+            // Lingkaran luar crosshair
+            ctx.beginPath();
+            ctx.arc(x, y, 18, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Garis silang
+            ctx.beginPath();
+            ctx.moveTo(x - 24, y);
+            ctx.lineTo(x - 10, y);
+            ctx.moveTo(x + 10, y);
+            ctx.lineTo(x + 24, y);
+            ctx.moveTo(x, y - 24);
+            ctx.lineTo(x, y - 10);
+            ctx.moveTo(x, y + 10);
+            ctx.lineTo(x, y + 24);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        /**
+         * MODAL & TOAST NOTIFIKASI
+         */
+        function toggleInfoModal(show) {
+            const modal = document.getElementById('info-modal');
+            if (show) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            } else {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        let toastTimer = null;
+        function showToast(msg, color = "sky") {
+            const box = document.getElementById('toast-box');
+            const icon = document.getElementById('toast-icon');
+            const text = document.getElementById('toast-message');
+            const content = document.getElementById('toast-content');
+
+            text.textContent = msg;
+            if (color === "emerald") {
+                icon.className = "text-emerald-400";
+                content.className = "bg-slate-900 border border-emerald-500/60 text-white px-4 py-3 rounded-xl shadow-2xl text-xs sm:text-sm font-medium flex items-center gap-2.5";
+            } else if (color === "amber") {
+                icon.className = "text-amber-400";
+                content.className = "bg-slate-900 border border-amber-500/60 text-white px-4 py-3 rounded-xl shadow-2xl text-xs sm:text-sm font-medium flex items-center gap-2.5";
+            } else {
+                icon.className = "text-sky-400";
+                content.className = "bg-slate-900 border border-sky-500/60 text-white px-4 py-3 rounded-xl shadow-2xl text-xs sm:text-sm font-medium flex items-center gap-2.5";
+            }
+
+            box.classList.remove('translate-y-20', 'opacity-0');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.classList.add('translate-y-20', 'opacity-0');
+            }, 3500);
+        }
+    </script>
+</body>
+</html>
